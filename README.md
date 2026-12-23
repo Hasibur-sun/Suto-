@@ -4,6 +4,8 @@
 
 *Suto* means "thread" in Bangla.
 
+### [Try it live →](https://hasibur-sun.github.io/Suto-/)
+
 [![Suto demo: dragging dials, changing colours, tracing a thread and making a chart](media/suto-demo.gif)](media/suto-demo.mp4)
 
 *The clip above has no sound. [Open the full video](media/suto-demo.mp4) for sound and better quality (45 seconds).*
@@ -27,17 +29,11 @@ The patterns come from plain geometry, not an image generator. That means every 
 |---|---|---|
 | ![Halftone dot view](media/dots.png) | ![Woven cloth view](media/cloth.png) | ![Numbered chart view](media/chart.png) |
 
-## Run it
+## Try it
 
-There is nothing to install or build.
+**[Open Suto in your browser](https://hasibur-sun.github.io/Suto-/)**
 
-1. Click **Code → Download ZIP** on this page and unzip it, or clone it:
-   ```bash
-   git clone https://github.com/Hasibur-sun/Suto-.git
-   ```
-2. Open `index.html` in a modern browser.
-
-The lettering loads from Google Fonts. Without internet the app still works, in plainer fonts.
+There is nothing to download or install. It works on phones and computers.
 
 ## How to use it
 
