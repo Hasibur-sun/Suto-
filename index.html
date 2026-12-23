@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Suto pattern loom</title>
+<meta name="description" content="Suto is a loom in the browser: write short rules, watch a Jamdani-style pattern appear, and trace every thread back to the rule that made it.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@500;600&family=Courier+Prime:wght@400;700&family=Instrument+Serif&family=Pinyon+Script&display=swap">
+<style>
+:root{color-scheme:light;--ink:#22509b;--deep:color-mix(in srgb,var(--ink) 62%,#000);--wash:#abc5ce;--paper:#f1f0ed;--rust:#7b260e;--sky:#74a3e6;
+--serif:"Instrument Serif","Bodoni 72",Didot,serif;--script:"Pinyon Script","Snell Roundhand",cursive;--type:"Courier Prime","Courier New","Anek Bangla",monospace;
+--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8 .55' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .15 0 0 0 1.5 -.72'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.42'/%3E%3C/svg%3E")}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper) var(--grain);color:var(--deep);font:16px/1.45 var(--type);overflow-x:clip}
+h1,h2,p{margin:0;font-weight:400}h2{font:400 44px/1 var(--script);color:var(--ink);margin-bottom:10px}
+button,.file{font:700 16px/1 var(--type);min-height:44px;padding:3px 13px 0;border:1.5px solid var(--ink);border-radius:0;background:transparent;color:var(--deep);cursor:pointer;display:inline-flex;align-items:center;transition:background .15s,color .15s}
+button:hover,.file:hover,button[aria-pressed=true]{background:var(--ink);color:#fff}button:disabled{opacity:.4;pointer-events:none}
+:focus-visible,.file:focus-within{outline:3px solid var(--rust);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 450px}
+#loom{position:sticky;top:0;height:100vh;height:100dvh;min-height:560px;display:flex;flex-direction:column;padding:14px 20px 12px}
+#tags{display:flex;justify-content:space-between;gap:12px;font-size:14px;line-height:1.2;color:var(--ink);font-weight:700}
+h1{position:relative;z-index:2;color:var(--ink);text-align:center;pointer-events:none;font:400 clamp(96px,13vw,164px)/.72 var(--serif);letter-spacing:-.035em;margin:8px 0 -.22em;transition:color .5s}
+h1 span{display:block;font:400 .66em/.8 var(--script);letter-spacing:0;margin:-.24em 0 0 1.5em;-webkit-text-stroke:7px var(--paper);paint-order:stroke fill;padding:.05em .3em .12em 0;animation:pen 1.4s .2s cubic-bezier(.5,0,.3,1) both}
+@keyframes pen{from{clip-path:inset(-20% 100% -20% -10%)}to{clip-path:inset(-20% -10% -20% -10%)}}
+#stage{flex:1;overflow:auto;position:relative;transition:background .5s}
+#wrap{position:relative;margin:0 auto}
+#cloth{display:block;cursor:crosshair}
+#mark{position:absolute;border:2px solid #fff;box-shadow:0 0 0 2px #000;pointer-events:none}
+#bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0 8px}#bar .end{margin-left:auto}
+#weave{background:var(--rust);color:#fff;border-color:var(--rust)}#weave:hover{background:#54180a}
+#trace{min-height:46px;font-size:15px}#trace code{font:700 15px/1.3 var(--type);background:var(--ink);color:#fff;padding:2px 6px 0}
+@media(max-width:940px){main{grid-template-columns:minmax(0,1fr)}#loom{position:static;height:min(94vh,900px);padding-inline:16px}h1{font-size:clamp(96px,26vw,180px)}}
+@media(max-width:560px){#loom{height:auto;min-height:0}#stage{flex:none;max-height:64vh}#bar button{padding-inline:9px;font-size:15px}}
+</style>
+<main>
+<section id="loom" aria-label="Loom">
+ <div id="tags" aria-hidden="true"><span>সুতো<br>woven by rules</span><span id="tagN">121 threads<br>129 rows</span><span style="text-align:right" id="tagP">Layout<br>Butidar</span></div>
+ <h1>Suto <span>thread</span></h1>
+ <div id="stage"><div id="wrap"><canvas id="cloth" tabindex="0" role="img" aria-label="Woven pattern. Use arrow keys to move between threads."></canvas><div id="mark" hidden></div></div></div>
+ <div id="bar">
+  <button id="weave">Weave it</button>
+  <button id="vPrint" aria-pressed="true">Dots</button><button id="vCloth" aria-pressed="false">Cloth</button><button id="vChart" aria-pressed="false">Chart</button>
+  <span class="row end"><button id="zo" aria-label="Zoom out">−</button><button id="zf">Fit</button><button id="zi" aria-label="Zoom in">+</button></span>
+ </div>
+ <p id="trace" aria-live="polite">Click any thread to see which rule put it there.</p>
+</section>
+
+<style>
+#side{padding:26px 24px 44px;display:grid;gap:30px;align-content:start;background:var(--wash) var(--grain);transition:background-color .5s}
+#presets{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#presets button{display:block;padding:0;border-width:2px;font-size:14px;overflow:hidden;background:var(--paper)}#presets button[aria-pressed=true],#presets button:hover{background:var(--ink)}
+#presets canvas{display:block;width:100%;height:92px;object-fit:cover}#presets span{display:block;padding:9px 0 6px}
+#dials label{display:grid;grid-template-columns:76px 1fr 46px;gap:10px;align-items:center;min-height:48px;font-weight:700}
+#dials output{font:400 38px/1 var(--serif);text-align:right;color:var(--ink)}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:44px;margin:0;cursor:grab;background:radial-gradient(circle,var(--ink) 2.6px,transparent 3.1px) 0 50%/11px 11px repeat-x}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;background:var(--rust);clip-path:polygon(50% 0,64% 14%,64% 26%,76% 26%,76% 36%,86% 36%,100% 50%,86% 64%,76% 64%,76% 74%,64% 74%,64% 86%,50% 100%,36% 86%,36% 74%,24% 74%,24% 64%,14% 64%,0 50%,14% 36%,24% 36%,24% 26%,36% 26%,36% 14%)}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:0;background:var(--rust);transform:rotate(45deg)}
+#grounds{display:grid!important;grid-template-columns:repeat(10,minmax(0,1fr))}
+#grounds button{width:auto;min-height:44px;padding:0;border:0;-webkit-mask:radial-gradient(circle closest-side,#000 92%,transparent);mask:radial-gradient(circle closest-side,#000 92%,transparent)}
+#grounds button[aria-pressed=true]{-webkit-mask:none;mask:none;outline:2px solid var(--deep);outline-offset:2px}
+#ed{display:grid;grid-template-columns:34px 1fr;background:var(--paper);border:2px solid var(--ink);position:relative;overflow:hidden;font:16px/24px var(--type)}
+#nums{white-space:pre;text-align:right;padding:10px 6px 10px 0;color:var(--ink);font-size:14px}
+#code{font:inherit;white-space:pre;overflow-x:auto;overflow-y:hidden;resize:none;border:0;border-radius:0;background:none;color:inherit;padding:10px 8px;width:100%;position:relative;display:block;outline-offset:-3px}
+#hls{position:absolute;inset:0;pointer-events:none}
+.hl{position:absolute;left:0;right:0;height:24px;background:var(--sky);opacity:.55}
+#msg{min-height:24px;margin:8px 0}#msg.bad{color:#8a1408;font-weight:700}
+#facts{display:grid;grid-template-columns:1fr 1fr;gap:16px 20px;margin:0}
+#facts div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
+#facts dt{font-size:15px;line-height:1.25}#facts dd{margin:0;font:400 50px/1 var(--serif);color:var(--ink)}
+.file input{position:absolute;opacity:0;width:1px}
+.note{font-size:15px;margin-top:10px}
+</style>
+<div id="side">
+ <section><h2>Layouts</h2><div id="presets"></div><p class="note" id="about"></p></section>
+ <section><h2>Dials</h2><div id="dials"></div><div class="row" id="grounds" role="group" aria-label="Cloth colour" style="margin-top:12px;gap:4px"></div></section>
+ <section><h2>Rules</h2>
+  <div id="ed"><div id="nums" aria-hidden="true"></div><div id="hls"></div><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Pattern rules"></textarea></div>
+  <p id="msg" role="status"></p>
+  <div class="row"><button id="undo">Undo</button><button id="redo">Redo</button><button id="copy">Copy rules</button><label class="file">Open rules<input type="file" id="open" accept=".txt,text/plain"></label></div>
+ </section>
+ <section><h2>For the weaver</h2><dl id="facts"></dl>
+  <div class="row" style="margin-top:18px"><button id="sChart" hidden>Save chart</button><button id="sPrint" hidden>Save dots</button><button id="sPicks" hidden>Save thread list</button><button id="sRules" hidden>Save rules</button><button id="cPicks">Copy thread list</button></div>
+  <p class="note" id="said" role="status"></p></section>
+</div>
+</main>
+
+<style>
+#strips{overflow:hidden;position:relative}
+.strip{background:var(--rust) var(--grain);color:#f6d9cf;height:132px;overflow:hidden}.strip:nth-child(even){background-color:var(--sky);color:#fff}
+.strip>div{display:flex;width:max-content;animation:go 60s linear infinite}.strip:nth-child(even)>div{animation-direction:reverse}#strips:hover .strip>div{animation-play-state:paused}
+.strip section{display:flex;align-items:center;gap:34px;height:132px;padding-right:34px;flex:none}
+.strip b{font:400 60px/1 var(--script)}.strip span{font-size:18px;line-height:1.2;white-space:pre}
+.strip canvas{image-rendering:pixelated;flex:none}
+@keyframes go{to{transform:translateX(-50%)}}
+</style>
+<div id="strips" aria-hidden="true"><div class="strip"><div></div></div><div class="strip"><div></div></div><div class="strip"><div></div></div></div>
+
+<style>
+#ref{padding:54px max(5vw,16px) 60px}#ref>div{max-width:1240px;margin:auto}
+#ref h2{font-size:clamp(52px,8vw,92px);line-height:.9;margin-bottom:18px}#ref p{max-width:66ch}
+#words{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:26px 28px;margin:32px 0}
+#words div{display:grid;grid-template-columns:104px 1fr;gap:14px;align-items:start}
+#words canvas{width:104px;height:104px}#words code{font:700 16px/1.25 var(--type);display:block;margin-bottom:5px;color:var(--ink)}
+#words span{font-size:15px;line-height:1.35;display:block}
+</style>
+<section id="ref"><div>
+ <h2>The words the loom understands</h2>
+ <p>Build a motif around its centre, 0 0. Across is x, down is y. Then place it on the cloth. Any number can be a dial or a sum such as gap/2, written without spaces.</p>
+ <div id="words"></div>
+ <p>Butidar (scattered), tercha (diagonal) and jhalar (net) are traditional names for how Jamdani motifs are arranged. The motifs here are original geometric sketches, not records of heritage designs, and no weaver has checked them yet. Real cloth uses far finer thread and many more ends than this grid.</p>
+</div></section>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const G={ink:'#22509b',rust:'#7b260e',sky:'#5b8fdb',denim:'#2c4c5f',madder:'#8d1235',indigo:'#1c2a63',black:'#17131a',leaf:'#14503c',turmeric:'#c98a12',muslin:'#e9e2d3'};
+// ink for the page's lettering and the wash behind the controls, per cloth colour
+const DUO={ink:['#22509b','#abc5ce'],rust:['#7b260e','#93b9ed'],sky:['#1f4a8f','#b3cdf0'],denim:['#2c4c5f','#b4cbd0'],madder:['#8d1235','#ecbfc8'],indigo:['#1c2a63','#b3c2e6'],black:['#2a2329','#cdc8c1'],leaf:['#14503c','#b7d2c1'],turmeric:['#6b4405','#f0d596'],muslin:['#54432c','#dcd1ba']};
+const T={white:'#fdf9f0',gold:'#f4bd2a',red:'#d3203f',blue:'#2f5fc4',green:'#2f9560',pink:'#f58aa8',black:'#1d161b'};
+const P={
+Butidar:{d:'Small flowers scattered across the field, inside a border.',t:`cloth 121 129
+ground ink
+dial petal 5 3..8
+dial gap 24 16..36
+dial tooth 5 2..8
+
+motif bud
+  diamond petal/2 0 -petal
+  turn
+  thread gold
+  diamond 1
+
+motif vine
+  ring 6
+  diamond 3
+  cut dot 0 0
+  thread gold
+  dot 0 6
+  mirror y
+
+motif spike
+  triangle right tooth tooth 0
+
+rail 2
+rail 17
+border vine every 12 inset 9
+border spike every tooth*2 inset 17
+inside 20+tooth 4 4
+scatter bud every gap by gap drop gap/2`},
+Tercha:{d:'Sprigs marching along slanting lines.',t:`cloth 121 129
+ground rust
+dial leaf 4 2..7
+dial step 12 8..20
+dial apart 40 28..60
+
+motif sprig
+  line 0 0 leaf*2 leaf*2
+  diamond leaf/2+1 leaf*2 0
+  diamond leaf/2+1 0 leaf*2
+  thread gold
+  diamond 1
+
+motif edge
+  triangle down 5 0 2
+  mirror y
+
+rail 2
+rail 12
+border edge every 10 inset 7
+inside 15 2 2
+diagonal sprig every step apart apart`},
+Jhalar:{d:'A net over the whole field, with a flower in every mesh.',t:`cloth 121 129
+ground sky
+dial half 15 10..22
+dial petal 4 2..7
+
+motif flower
+  line 0 0 petal petal
+  diamond petal/2 petal 0
+  mirror
+  diamond petal/2 0 petal
+  mirror y
+  thread red
+  diamond 1
+
+thread gold
+net half*2 by half*2
+thread white
+scatter flower every half by half*2 drop half`},
+Anchal:{d:'The heavy end piece of a sari, building up in bands.',t:`cloth 121 137
+ground denim
+dial peak 13 8..18
+dial steps 6 3..9
+dial gap 20 14..30
+
+motif temple
+  triangle up peak 0 -peak
+  cut triangle up peak-4 0 3-peak
+  thread gold
+  diamond 2 0 -3
+
+motif star
+  step steps 1 1 1 0
+  mirror
+  mirror y
+  turn
+  thread gold
+  diamond 2
+  diamond 3 steps+5 0
+  cut dot steps+5 0
+
+motif tooth
+  triangle up 5 0 -5
+
+motif seed
+  diamond 2
+  cut dot 0 0
+
+scatter seed every gap by gap drop gap/2
+wipe 58 79
+bar 60 2
+band temple at 60 every peak*2+2
+bar 64 1
+band star at 82 every steps*2+10
+band tooth at 100 every 10
+bar 100 1
+thread gold
+bar 103 2
+thread white
+band temple at 126 every peak*2+2
+bar 126 2
+band seed at 132 every 8`}};
+
+/* ---------- the language ---------- */
+class Err extends Error{constructor(m,n){super(m);this.n=n}}
+const NOISE=new Set(['every','by','drop','at','inset','to']);
+function num(s,v,n){let i=0;
+ const bad=()=>{throw new Err(`I can't read the number "${s}"`,n)};
+ const atom=()=>{if(s[i]==='-'){i++;return -atom()}if(s[i]==='('){i++;const r=sum();if(s[i++]!==')')bad();return r}
+  const m=/^(\d+(\.\d+)?|[a-z_]\w*)/i.exec(s.slice(i));if(!m)bad();i+=m[0].length;
+  if(/^\d/.test(m[0]))return +m[0];if(!Object.hasOwn(v,m[0]))throw new Err(`There is no dial called "${m[0]}"`,n);return v[m[0]]};
+ const mul=()=>{let r=atom();while(s[i]==='*'||s[i]==='/'){const o=s[i++],b=atom();if(o==='/'&&!b)bad();r=o==='*'?r*b:r/b}return r};
+ const sum=()=>{let r=mul();while(s[i]==='+'||s[i]==='-'){const o=s[i++],b=mul();r=o==='+'?r+b:r-b}return r};
+ const r=sum();if(i<s.length||!isFinite(r)||Math.abs(r)>9999)bad();return Math.round(r)}
+
+function run(text){
+ let W=121,H=121,ground='ink',col=null,sp,sm,cur=null,thread='white',ops=0,clip=[0,0,0];
+ const v=Object.create(null),M=Object.create(null),dials=[],names=[];
+ const start=()=>{if(!col){col=new Uint8Array(W*H);sp=new Int16Array(W*H).fill(-1);sm=new Int16Array(W*H).fill(-1)}};
+ const ti=c=>{let i=names.indexOf(c);if(i<0)i=names.push(c)-1;return i+1};
+ const tick=(n,k=1)=>{if((ops+=k)>3e6)throw new Err('That is too much thread for one cloth. Use bigger gaps or fewer repeats',n)};
+ text.split('\n').forEach((raw,n)=>{
+  const w=raw.replace(/#.*/,'').trim().split(/\s+/).filter(Boolean);if(!w.length)return;
+  if(!/^\s/.test(raw)&&w[0]!=='motif'&&cur){cur=null;thread='white'}
+  let op=w.shift(),cut=false;
+  const need=(k,form)=>{if(a.length<k)throw new Err(`Write it as: ${form}`,n)};
+  const a=w.filter(x=>!NOISE.has(x)),N=(i,d)=>a[i]===undefined?d:num(a[i],v,n);
+  const pos=(i,d,what)=>{const r=N(i,d);if(r<1)throw new Err(`${what} must be 1 or more`,n);return r};
+  if(op==='thread'){if(!Object.hasOwn(T,a[0]||''))throw new Err(`Thread can be ${Object.keys(T).join(', ')}`,n);thread=a[0];if(cur)cur.th=a[0];return}
+  if(op==='motif'){need(1,'motif name');if(!/^[a-z]\w*$/i.test(a[0]))throw new Err('A motif name is one plain word',n);cur=M[a[0]]={c:new Map(),th:null};return}
+  if(cur){
+   if(op==='cut'){cut=true;op=a.shift()}
+   const put=(x,y,t=cur.th,l=n)=>{tick(n);const k=x+','+y;if(cut)cur.c.delete(k);else{cur.c.set(k,{x,y,t,n:l});if(cur.c.size>2e4)throw new Err('This motif is too big',n)}};
+   const each=f=>[...cur.c.values()].forEach(f);
+   if(op==='dot'){need(2,'dot x y');put(N(0),N(1))}
+   else if(op==='diamond'||op==='ring'){need(1,op+' size x y');const r=N(0),X=N(1,0),Y=N(2,0);if(r>200)throw new Err('Size can be up to 200',n);
+    for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){const d=Math.abs(x)+Math.abs(y);if(op==='ring'?d===r:d<=r)put(X+x,Y+y)}}
+   else if(op==='triangle'){const d=a.shift();if(!['up','down','left','right'].includes(d))throw new Err('Write it as: triangle up size x y (or down, left, right)',n);need(1,'triangle up size x y');
+    const h=Math.min(200,N(0)),X=N(1,0),Y=N(2,0);for(let i=0;i<h;i++)for(let j=-i;j<=i;j++)d==='up'?put(X+j,Y+i):d==='down'?put(X+j,Y-i):d==='left'?put(X+i,Y+j):put(X-i,Y+j)}
+   else if(op==='line'){need(4,'line x1 y1 x2 y2');let[x,y,X,Y]=[0,1,2,3].map(i=>N(i));const s=Math.max(Math.abs(X-x),Math.abs(Y-y));for(let i=0;i<=s;i++)put(Math.round(x+(X-x)*i/(s||1)),Math.round(y+(Y-y)*i/(s||1)))}
+   else if(op==='step'){need(3,'step count across down x y');const c=N(0),r=pos(1,1,'Across'),d=pos(2,1,'Down');let x=N(3,0),y=N(4,0);
+    for(let i=0;i<c;i++){for(let j=0;j<=r;j++)put(x+j,y);for(let j=0;j<=d;j++)put(x+r,y+j);x+=r;y+=d;tick(n)}}
+   else if(op==='mirror')each(c=>a[0]==='y'?put(c.x,-c.y,c.t):put(-c.x,c.y,c.t));
+   else if(op==='turn')each(c=>{put(-c.y,c.x,c.t);put(-c.x,-c.y,c.t);put(c.y,-c.x,c.t)});
+   else if(op==='repeat'){need(3,'repeat count x y');const k=Math.min(200,N(0)),X=N(1),Y=N(2),o=[...cur.c.values()];for(let i=1;i<k;i++)o.forEach(c=>put(c.x+i*X,c.y+i*Y,c.t))}
+   else if(op==='use'){const m=M[a[0]];if(!m||m===cur)throw new Err(`There is no motif called "${a[0]||''}" above this line`,n);[...m.c.values()].forEach(c=>put(c.x+N(1,0),c.y+N(2,0),c.t))}
+   else throw new Err(`I don't know "${op}" inside a motif`,n);
+   return}
+  if(/^\s/.test(raw)&&['diamond','ring','triangle','line','step','mirror','turn','repeat','use','dot','cut'].includes(op))throw new Err('Shapes go inside a motif. Start one with: motif name',n);
+  if(op==='cloth'){need(2,'cloth threads-across threads-down');if(col)throw new Err('Put cloth before anything is placed',n);W=N(0);H=N(1);if(W<11||W>241||H<11||H>401)throw new Err('Cloth can be 11 to 241 across and 11 to 401 down',n);return}
+  if(op==='ground'){if(!Object.hasOwn(G,a[0]||''))throw new Err(`Ground can be ${Object.keys(G).join(', ')}`,n);ground=a[0];return}
+  if(op==='dial'){const m=/^(-?\d+)\.\.(-?\d+)$/.exec(a[2]||'');if(a.length<3||!m||!/^[a-z_]\w*$/i.test(a[0])||!/^-?\d+$/.test(a[1])||+m[1]>=+m[2])throw new Err('Write it as: dial name 5 2..9',n);v[a[0]]=+a[1];dials.push({k:a[0],v:+a[1],lo:+m[1],hi:+m[2],n});return}
+  start();
+  const cx=(W-1)/2|0,cy=(H-1)/2|0,[cs,ct,cb]=clip;
+  const set=(x,y,t,l)=>{tick(n);if(x<cs||x>=W-cs||y<ct||y>=H-cb)return;const i=y*W+x;col[i]=ti(t);sp[i]=n;sm[i]=l};
+  const get=()=>{const m=M[a[0]];if(!m)throw new Err(a[0]?`There is no motif called "${a[0]}" above this line`:`Name a motif after ${op}`,n);return[...m.c.values()]};
+  const fits=(m,X,Y)=>m.every(c=>X+c.x>=cs&&X+c.x<W-cs&&Y+c.y>=ct&&Y+c.y<H-cb);
+  const lay=(m,X,Y,f=1)=>{tick(n);for(const c of m)set(X+f*c.x,Y+c.y,c.t||thread,c.n)};
+  if(op==='inside'){clip=[N(0,0),N(1,0),N(2,0)].map(x=>Math.max(0,x))}
+  else if(op==='scatter'){const m=get(),dx=pos(1,20,'The gap'),dy=pos(2,dx,'The gap'),dr=N(3,0);
+   const my=ct+(H-cb-ct-1)/2|0,I=Math.ceil(W/dx),J=Math.ceil(H/dy)+1;
+   for(let i=-I;i<=I;i++)for(let j=-J;j<=J;j++){tick(n);const X=cx+i*dx,Y=my+j*dy+(i&1?dr:0);if(fits(m,X,Y))lay(m,X,Y)}}
+  else if(op==='diagonal'){const m=get(),s=pos(1,10,'The step'),ap=pos(a[2]==='apart'&&a.length>3?3:2,40,'Apart');
+   const R=Math.ceil(H/s)+3,K=Math.ceil((W+H)/ap)+3;for(let j=-3;j<=R;j++)for(let k=-K;k<=K;k++){const X=k*ap+j*s,Y=j*s;if(X>-60&&X<W+60)lay(m,X,Y)}}
+  else if(op==='net'){need(1,'net across by down');const w=Math.max(4,N(0)),h=Math.max(4,N(1,w)),s=Math.max(w,h);
+   for(let i=-Math.ceil(W/w)-1;i<=W/w+1;i++)for(let j=-Math.ceil(H/h)-1;j<=H/h+1;j++)for(let q=0;q<=s;q++){const x=Math.round(q*w/2/s),y=Math.round(h/2-q*h/2/s),X=cx+i*w,Y=cy+j*h;for(const[f,g]of[[1,1],[-1,1],[1,-1],[-1,-1]])set(X+f*x,Y+g*y,thread,n)}}
+  else if(op==='border'){const m=get(),dy=pos(1,12,'The gap'),x=N(2,8),J=Math.ceil(H/dy);for(let j=-J;j<=J;j++){lay(m,x,cy+j*dy);lay(m,W-1-x,cy+j*dy,-1)}}
+  else if(op==='band'){need(2,'band motif at row every gap');const m=get(),y=N(1),dx=pos(2,16,'The gap'),I=Math.ceil(W/dx);for(let i=-I;i<=I;i++)lay(m,cx+i*dx,y)}
+  else if(op==='rail'){need(1,'rail distance-from-edge width');const x=N(0),w=pos(1,1,'Width');for(let y=0;y<H;y++)for(let i=0;i<Math.min(w,W);i++){set(x+i,y,thread,n);set(W-1-x-i,y,thread,n)}}
+  else if(op==='bar'){need(1,'bar row height');const y=N(0),h=Math.min(H,pos(1,1,'Height'));for(let j=0;j<h;j++)for(let x=0;x<W;x++)set(x,y+j,thread,n)}
+  else if(op==='wipe'){need(2,'wipe row height');for(let y=Math.max(0,N(0));y<Math.min(H,N(0)+N(1));y++)for(let x=0;x<W;x++)col[y*W+x]=0}
+  else throw new Err(`I don't know the word "${op}"`,n);
+ });
+ start();return{W,H,ground,col,sp,sm,names,dials,text,M}}
+
+/* ---------- drawing ---------- */
+const lum=h=>{const c=parseInt(h.slice(1),16);return(c>>16)*.3+(c>>8&255)*.59+(c&255)*.11};
+function paint(cv,R,s,warpOnly){const{W,H,col,names}=R,c=cv.getContext('2d'),g=G[R.ground],light=lum(g)>128;
+ cv.width=W*s;cv.height=H*s;c.fillStyle=g;c.fillRect(0,0,cv.width,cv.height);
+ c.fillStyle=light?'rgba(90,60,30,.13)':'rgba(255,255,255,.10)';const t=Math.max(1,s*.3|0);
+ for(let x=0;x<W;x++)c.fillRect(x*s+(s-t>>1),0,t,H*s);
+ if(warpOnly)return;
+ c.fillStyle=light?'rgba(90,60,30,.10)':'rgba(255,255,255,.07)';for(let y=0;y<H;y++)c.fillRect(0,y*s+(s-t>>1),W*s,t);
+ const p=s>4?1:0;
+ for(let y=0;y<H;y++)for(let x=0;x<W;){const k=col[y*W+x];if(!k){x++;continue}let e=x;while(e<W&&col[y*W+e]===k)e++;
+  const X=x*s,Y=y*s,w=(e-x)*s,h=s-p;
+  c.fillStyle='rgba(0,0,0,.28)';c.fillRect(X+p,Y+p+(s>4?1:0),w,h);
+  c.fillStyle=T[names[k-1]];if(s>5&&c.roundRect){c.beginPath();c.roundRect(X,Y,w,h,s*.35);c.fill()}else c.fillRect(X,Y,w,h);
+  if(s>3){c.fillStyle='rgba(255,255,255,.35)';c.fillRect(X+1,Y+1,w-2,Math.max(1,s*.18|0));c.fillStyle='rgba(60,20,20,.17)';for(let q=x;q<e;q++)if((q+y)&1)c.fillRect(q*s+(s*.4|0),Y,Math.max(1,s*.2|0),h)}
+  x=e}}
+const SY=['■','×','○','/','+','△','•'];
+function chart(cv,R,s){const{W,H,col,names}=R,m=Math.max(26,s*3|0),f=Math.max(10,s*1.1|0),c=cv.getContext('2d');cv.width=W*s+m*2;cv.height=H*s+m*2+f*3;
+ c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.fillStyle='#111';c.strokeStyle='#111';
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const k=col[y*W+x];if(k)sym(c,k,m+x*s,m+y*s,s)}
+ for(const[n,v]of[[W,1],[H,0]])for(let i=0;i<=n;i++){c.fillStyle=i%10?'#c4c4c4':'#555';v?c.fillRect(m+i*s,m,1,H*s):c.fillRect(m,m+i*s,W*s,1)}
+ c.fillStyle='#111';c.font=`${f}px sans-serif`;c.textBaseline='middle';
+ for(let i=10;i<=W;i+=10){c.textAlign='center';c.fillText(i,m+(i-.5)*s,m/2)}
+ for(let i=10;i<=H;i+=10){c.textAlign='right';c.fillText(i,m-4,m+(i-.5)*s)}
+ let X=m;c.textAlign='left';names.forEach((n,i)=>{if(!col.includes(i+1))return;const Y=m+H*s+m*.7;sym(c,i+1,X,Y,f);c.fillStyle='#111';c.fillText(n,X+f*1.5,Y+f/2);X+=f*1.5+c.measureText(n).width+f*2});
+ return m}
+function sym(c,k,x,y,s){c.fillStyle=c.strokeStyle='#111';const p=s*.2,q=s*.8;c.lineWidth=Math.max(1,s*.14);k=(k-1)%7;
+ if(k===0)return c.fillRect(x,y,s,s);c.beginPath();
+ if(k===1){c.moveTo(x+p,y+p);c.lineTo(x+q,y+q);c.moveTo(x+q,y+p);c.lineTo(x+p,y+q)}else if(k===2)c.arc(x+s/2,y+s/2,s*.3,0,7);else if(k===3){c.moveTo(x+q,y+p);c.lineTo(x+p,y+q)}
+ else if(k===4){c.moveTo(x+s/2,y+p);c.lineTo(x+s/2,y+q);c.moveTo(x+p,y+s/2);c.lineTo(x+q,y+s/2)}else if(k===5){c.moveTo(x+s/2,y+p);c.lineTo(x+q,y+q);c.lineTo(x+p,y+q);c.closePath()}else{c.arc(x+s/2,y+s/2,s*.2,0,7);c.fill()}c.stroke()}
+
+/* halftone: every thread crossing is one dot; pattern threads swell until they touch */
+const LV=28,RMAX=.95,tint=h=>h===T.white?'#f1f0ed':h;
+function sprites(R,s){const q=Math.ceil(s*RMAX*2)+2,c=document.createElement('canvas'),x=c.getContext('2d'),cs=['#f1f0ed',...R.names.map(n=>tint(T[n]))];c.width=q*(LV+1);c.height=q*cs.length;
+ cs.forEach((f,j)=>{x.fillStyle=f;for(let i=1;i<=LV;i++){x.beginPath();x.arc(i*q+q/2,j*q+q/2,i/LV*RMAX*s,0,7);x.fill()}});return{c,q}}
+function dots(c,R,s,rad,sp){const{W,H,col}=R,{q}=sp;c.fillStyle=G[R.ground];c.fillRect(0,0,W*s,H*s);
+ for(let y=0;y<H;y++){const o=y&1?.25:-.25;for(let x=0;x<W;x++){const i=y*W+x,l=Math.min(LV,rad[i]/RMAX*LV+.5|0);if(l>0)c.drawImage(sp.c,l*q,col[i]*q,q,q,(x+.5+o)*s-q/2,(y+.5)*s-q/2,q,q)}}}
+const rest=(R,i)=>R.col[i]?.64:.17;
+
+/* ---------- the page ---------- */
+const cv=$('cloth'),ctx=cv.getContext('2d'),buf=document.createElement('canvas'),still=matchMedia('(prefers-reduced-motion:reduce)');
+let R,view='print',rad=null,ptr=null,waves=[],sprt=null,zoom=0,raf=0,geo={s:5,m:0,d:1},sel=null,hist=[],hi=-1,timer,pname='Butidar',DL=null;
+function show(slow){cancelAnimationFrame(raf);const d=Math.min(2,devicePixelRatio||1),aw=$('stage').clientWidth;if(!aw)return;
+ $('stage').style.background=view==='chart'?'#fff':G[R.ground];
+ if(view==='print')return printView(aw,d);
+ let s;if(view==='chart'){s=Math.max(8,Math.floor((aw*d-60)/R.W))}else s=Math.max(2,Math.floor(aw*d/R.W));
+ s=Math.max(2,Math.round(s*1.35**zoom));while((R.W*s+90)*(R.H*s+130)>16e6)s--;
+ const m=view==='chart'?chart(buf,R,s):(paint(buf,R,s),0);geo={s,m,d};
+ const same=cv.width===buf.width&&cv.height===buf.height;
+ if(!same){cv.width=buf.width;cv.height=buf.height}
+ cv.style.width=$('wrap').style.width=cv.width/d+'px';cv.style.height=cv.height/d+'px';
+ if(slow){const b=document.createElement('canvas');paint(b,R,s,true);ctx.drawImage(b,0,0);$('stage').scrollTop=0}
+ const dur=slow?6000:450;
+ if(still.matches||view==='chart'||(!same&&!slow))ctx.drawImage(buf,0,0);
+ else{let t0,done=0;const f=t=>{t0??=t;const y=Math.min(R.H,Math.ceil((t-t0)/dur*R.H));if(y>done){ctx.drawImage(buf,0,done*s,buf.width,(y-done)*s,0,done*s,buf.width,(y-done)*s);done=y;
+   if(slow){const st=$('stage'),py=y*s/d;if(py>st.scrollTop+st.clientHeight*.8)st.scrollTop=py-st.clientHeight*.8}}
+  if(y<R.H)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f)}
+ mark()}
+function printView(aw,d){let s=aw*d/R.W*1.35**zoom;while(R.W*s*R.H*s>12e6)s*=.95;geo={s,m:0,d};
+ const w=Math.floor(R.W*s),h=Math.floor(R.H*s);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+ cv.style.width=$('wrap').style.width=w/d+'px';cv.style.height=h/d+'px';sprt=sprites(R,s);
+ const n=R.W*R.H;if(!rad||rad.length!==n||rad.w!==R.W){rad=new Float32Array(n);rad.w=R.W;waves.push({x:R.W/2,y:0,t:performance.now()})}
+ if(still.matches||n>4e4)for(let i=0;i<n;i++)rad[i]=rest(R,i);
+ kick();mark()}
+function kick(){if(view!=='print')return;cancelAnimationFrame(raf);raf=requestAnimationFrame(beat)}
+function beat(now){const{W,H}=R,n=W*H;waves=still.matches?[]:waves.filter(w=>now-w.t<1900);let moving=waves.length>0;
+ if(!still.matches&&n<=4e4)for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){let t=rest(R,i);
+  if(ptr){const a=x-ptr.x,b=y-ptr.y,q=a*a+b*b;if(q<196)t+=(R.col[i]?.16:.3)*(1-q/196)}
+  for(const w of waves){const e=(now-w.t)/1900,g=Math.abs(Math.hypot(x-w.x,y-w.y)-e*W*1.25);if(g<7)t+=(1-g/7)*(1-e)*.36}
+  const k=t-rad[i];if(k>.004||k<-.004){rad[i]+=k*.2;moving=true}}
+ dots(ctx,R,geo.s,rad,sprt);if(moving)raf=requestAnimationFrame(beat)}
+function skin(){const[a,b]=DUO[R.ground],e=document.documentElement.style;e.setProperty('--ink',a);e.setProperty('--wash',b);
+ $('tagN').innerHTML=`${R.W} threads<br>${R.H} rows`;$('tagP').innerHTML='Layout<br>';$('tagP').append(pname||'Your own')}
+/* stamps cut from the motifs in the rules */
+function stamp(m,px){const a=[...m.c.values()];if(!a.length)return null;const xs=a.map(c=>c.x),ys=a.map(c=>c.y),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x+1,h=Math.max(...ys)-y+1;if(w>90||h>90)return null;
+ const c=document.createElement('canvas'),g=c.getContext('2d'),k=Math.max(1,Math.min(px/w,px/h));c.width=w;c.height=h;c.style.width=w*k+'px';c.style.height=h*k+'px';g.fillStyle='#fff';a.forEach(q=>g.fillRect(q.x-x,q.y-y,1,1));return c}
+let sk='';function strips(){const ms=Object.values(R.M).filter(m=>m.c.size),key=pname+R.W+R.H+ms.map(m=>[...m.c.keys()].join()).join('|');if(key===sk)return;sk=key;
+ document.querySelectorAll('.strip>div').forEach((d,j)=>{d.replaceChildren();for(let z=0;z<2;z++){const s=document.createElement('section');
+  for(let q=0;q<3;q++){const b=document.createElement('b');b.textContent=[pname||'Suto','Suto','thread'][(q+j)%3];s.append(b);
+   ms.forEach((m,i)=>{const c=stamp(m,[84,46,68,96][(i+q+j)%4]);if(c){c.style.transform=`translateY(${[-12,14,0,8][(i*3+q)%4]}px)`;s.append(c)}});
+   const t=document.createElement('span');t.textContent=[`${R.W} threads across\n${R.H} rows down`,'every thread\nhas a rule','mirror, repeat, step\nscatter, turn'][(q+j)%3];s.append(t);if(ms[q%ms.length]){const c=stamp(ms[q%ms.length],34);c&&s.append(c)}}
+  d.append(s)}})}
+function mark(){const k=$('mark');k.hidden=!sel||sel.x>=R.W||sel.y>=R.H;const L=[];$('hls').replaceChildren();if(k.hidden)return;
+ const{s,m,d}=geo,q=Math.max(s/d,8),o=(q-s/d)/2;k.style.cssText=`left:${(m+sel.x*s)/d-o-2}px;top:${(m+sel.y*s)/d-o-2}px;width:${q+4}px;height:${q+4}px`;
+ const i=sel.y*R.W+sel.x,t=$('trace'),lines=R.text.split('\n'),c=R.col[i],code=n=>{const e=document.createElement('code');e.textContent=lines[n].trim();return e};
+ t.textContent=`Row ${sel.y+1}, thread ${sel.x+1}. `;
+ if(!c){t.append('Plain ground here, no pattern thread.');return}
+ const a=R.sp[i],b=R.sm[i];t.append(`A ${R.names[c-1]} thread. `);
+ if(a===b){t.append(`Line ${a+1} put it here: `,code(a));L.push(a)}else{t.append(`Line ${b+1} drew it: `,code(b),` Line ${a+1} placed it: `,code(a));L.push(a,b)}
+ if($('code').value===R.text)L.forEach(n=>{const e=document.createElement('div');e.className='hl';e.style.top=10+n*24+'px';$('hls').append(e)})}
+function stats(){const{W,H,col}=R;let n=0,mr=0,ml=0;for(let y=0;y<H;y++){let r=0,l=0,p=0;for(let x=0;x<W;x++){const k=col[y*W+x];if(k){n++;l=k===p?l+1:(r++,1);ml=Math.max(ml,l)}else l=0;p=k}mr=Math.max(mr,r)}
+ $('facts').innerHTML=[['Threads across × rows',`${W} × ${H}`],['Cloth covered by pattern',Math.round(n/W/H*100)+'%'],['Separate pattern threads in the busiest row',mr],['Longest single run, in threads',ml]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}
+function dials(){const box=$('dials'),key=R.dials.map(d=>d.k+d.lo+d.hi).join();
+ if(box.dataset.k!==key){box.dataset.k=key;box.replaceChildren();if(!R.dials.length)box.textContent='Add a line such as: dial gap 24 16..36';
+  R.dials.forEach(d=>{const l=document.createElement('label'),s=document.createElement('span'),i=document.createElement('input'),o=document.createElement('output');s.textContent=d.k;i.type='range';i.min=d.lo;i.max=d.hi;i.id='dial-'+d.k;
+   i.oninput=()=>{const D=R.dials.find(q=>q.k===d.k),L=$('code').value.split('\n');if(!D||!L[D.n])return;L[D.n]=L[D.n].replace(/^(\s*dial\s+\S+\s+)-?\d+/,'$1'+i.value);setText(L.join('\n'))};l.append(s,i,o);box.append(l)})}
+ R.dials.forEach((d,j)=>{const l=box.children[j];l.children[1].value=d.v;l.children[2].textContent=d.v});
+ [...$('grounds').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===R.ground));
+ [...$('presets').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===pname));$('about').textContent=P[pname]?.d||''}
+function size(){const t=$('code'),n=t.value.split('\n').length;t.style.height=n*24+36+'px';$('nums').textContent=Array.from({length:n},(_,i)=>i+1).join('\n')}
+function build(slow){const m=$('msg');size();
+ try{R=run($('code').value);m.className='';m.textContent='Rules read. Cloth is up to date.';dials();stats();skin();strips();show(slow)}
+ catch(e){if(!(e instanceof Err))throw e;m.className='bad';m.textContent=`Line ${e.n+1}: ${e.message}. Showing the last good cloth.`;$('hls').replaceChildren()}
+ try{localStorage.setItem('jamdani',JSON.stringify({t:$('code').value,p:pname,v:2}))}catch{}}
+function push(){const t=$('code').value;if(hist[hi]?.t===t)return;hist=hist.slice(Math.max(0,hi-99),hi+1);hist.push({t,p:pname});hi=hist.length-1;btn()}
+function btn(){$('undo').disabled=hi<1;$('redo').disabled=hi>=hist.length-1}
+function setText(t){$('code').value=t;build();clearTimeout(timer);timer=setTimeout(push,350)}
+function go(d){clearTimeout(timer);push();if(!hist[hi+d])return;hi+=d;pname=hist[hi].p;$('code').value=hist[hi].t;btn();build()}
+const picks=()=>{const{W,H,col,names}=R,o=[`Suto thread list: ${W} threads across, ${H} rows`,'Row 1 is the top of the chart. Read each row left to right.',''];
+ for(let y=0;y<H;y++){const r=[];for(let x=0;x<W;){const k=col[y*W+x];let e=x;while(e<W&&col[y*W+e]===k)e++;r.push((k?names[k-1]:'skip')+' '+(e-x));x=e}o.push(`Row ${y+1}: ${r.length===1&&!col[y*W]?'plain':r.join(', ')}`)}return o.join('\n')};
+const say=t=>$('said').textContent=t;
+const copy=(t,m)=>navigator.clipboard.writeText(t).then(()=>say(m),()=>say('Your browser blocked copying. Select the rules and copy them by hand.'));
+const save=(filename,data)=>DL.save({filename,data}).then(()=>say('Saved '+filename+'.'),()=>say('Nothing was saved. You can try again.'));
+
+Object.keys(P).forEach(k=>{const b=document.createElement('button');b.dataset.p=k;const pc=document.createElement('canvas'),pl=document.createElement('span'),pr=run(P[k].t),pn=Float32Array.from(pr.col,(_,i)=>rest(pr,i));pl.textContent=k;pc.width=pc.height=63*4;const px=pc.getContext('2d');px.translate(k==='Anchal'?-120:k==='Butidar'?0:-116,k==='Anchal'?-196:-130);dots(px,pr,4,pn,sprites(pr,4));b.append(pc,pl);b.onclick=()=>{clearTimeout(timer);push();pname=k;if(view==='print')waves.push({x:60,y:0,t:performance.now()});sel=null;$('code').value=P[k].t;push();build()};$('presets').append(b)});
+Object.keys(G).forEach(g=>{const b=document.createElement('button');b.dataset.g=g;b.style.background=G[g];b.title=b.ariaLabel=g[0].toUpperCase()+g.slice(1)+' ground';b.onclick=()=>{const t=$('code').value;setText(/^\s*ground\b.*$/m.test(t)?t.replace(/^\s*ground\b.*$/m,'ground '+g):'ground '+g+'\n'+t)};$('grounds').append(b)});
+$('code').oninput=()=>{size();clearTimeout(timer);timer=setTimeout(()=>{push();build()},250)};
+$('code').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&/^[zy]$/i.test(e.key)){e.preventDefault();go(e.shiftKey||/y/i.test(e.key)?1:-1)}};
+$('undo').onclick=()=>go(-1);$('redo').onclick=()=>go(1);
+$('copy').onclick=()=>copy($('code').value,'Rules copied.');$('cPicks').onclick=()=>copy(picks(),'Thread list copied.');
+$('open').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>5e4)return say('That file is too large to be a rules file.');push();pname='';$('code').value=(await f.text()).replace(/\r/g,'');push();build();e.target.value=''};
+const setView=q=>{view=q;zoom=0;$('vPrint').setAttribute('aria-pressed',q==='print');$('vCloth').setAttribute('aria-pressed',q==='cloth');$('vChart').setAttribute('aria-pressed',q==='chart');show()};
+$('vPrint').onclick=()=>setView('print');$('vCloth').onclick=()=>setView('cloth');$('vChart').onclick=()=>setView('chart');
+$('weave').onclick=()=>{sel=null;if(view!=='cloth')setView('cloth');$('vCloth').focus({preventScroll:true});$('loom').scrollIntoView({block:'nearest'});show(true)};
+$('zi').onclick=()=>{zoom=Math.min(5,zoom+1);show()};$('zo').onclick=()=>{zoom=Math.max(-2,zoom-1);show()};$('zf').onclick=()=>{zoom=0;show()};
+cv.onclick=e=>{const b=cv.getBoundingClientRect(),{s,m,d}=geo,x=Math.floor(((e.clientX-b.left)*d-m)/s),y=Math.floor(((e.clientY-b.top)*d-m)/s);if(x<0||y<0||x>=R.W||y>=R.H)return;sel={x,y};mark();if(view==='print'){waves.push({x,y,t:performance.now()});kick()}};
+cv.onpointermove=e=>{if(view!=='print'||e.pointerType==='touch')return;const b=cv.getBoundingClientRect(),{s,d}=geo;ptr={x:(e.clientX-b.left)*d/s,y:(e.clientY-b.top)*d/s};kick()};
+cv.onpointerleave=()=>{ptr=null;kick()};
+cv.onkeydown=e=>{const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!k)return;e.preventDefault();sel??={x:R.W>>1,y:R.H>>1};sel={x:Math.max(0,Math.min(R.W-1,sel.x+k[0])),y:Math.max(0,Math.min(R.H-1,sel.y+k[1]))};mark();$('mark').scrollIntoView({block:'nearest',inline:'nearest'})};
+$('sChart').onclick=()=>{const c=document.createElement('canvas');chart(c,R,R.W*R.H>4e4?10:14);c.toBlob(b=>b?save('suto-chart.png',b):say('The chart was too large to save.'),'image/png')};
+$('sPrint').onclick=()=>{const c=document.createElement('canvas'),s=R.W*R.H>4e4?10:16;c.width=R.W*s;c.height=R.H*s;dots(c.getContext('2d'),R,s,Float32Array.from(R.col,(_,i)=>rest(R,i)),sprites(R,s));c.toBlob(b=>b?save('suto-dots.png',b):say('The picture was too large to save.'),'image/png')};
+$('sPicks').onclick=()=>save('suto-thread-list.txt',picks());$('sRules').onclick=()=>save('suto-rules.txt',$('code').value);
+
+const REF=[['diamond 5','A filled diamond. Add x y to move it.'],['ring 6','Only the outline of a diamond.'],['triangle up 7 0 -3','Points up, down, left or right. x y is the tip.'],['line -6 -3 6 3','A thread line between two points.'],['step 5 2 2 -5 -5','A staircase: count, across, down, then the start.'],['mirror','Copies what is drawn so far to the other side. mirror y flips it downwards.','line 2 5 6 -3\n  dot 2 0\n  mirror'],['turn','Copies it a quarter turn, four times round.','diamond 2 0 -5\n  turn'],['repeat 3 5 0','Copies it again and again, moving x y each time.','diamond 2 -5 0\n  repeat 3 5 0'],['cut diamond 2','Takes threads away. Works with any shape.','diamond 6\n  cut diamond 2'],
+['scatter bud every 8 by 8 drop 4','Spreads a motif over the field. Drop shifts every other column.',0,'scatter m every 8 by 8 drop 4'],['diagonal bud every 4 12','Marches it along slanting lines, 12 apart.',0,'diagonal m every 4 12'],['net 12 by 12','A diamond mesh over the field.',0,'net 12 by 12'],['border bud every 6 inset 3','Runs it down both edges, mirrored.',0,'border m every 6 inset 3'],['band bud at 10 every 6','Runs it across one row.',0,'band m at 10 every 6'],['rail 3 / bar 10 2','Rail is a line down both edges. Bar is a stripe across.',0,'rail 3\nbar 10 2'],['inside 5 2 2','Keeps what follows clear of the sides, top and bottom.',0,'rail 3\ninside 5 2 2\nscatter m every 5 by 5']];
+REF.forEach(([w,d,shape,place])=>{const b=document.createElement('div'),c=document.createElement('canvas'),x=document.createElement('p'),k=document.createElement('code'),s=document.createElement('span');k.textContent=w;s.textContent=d;x.append(k,s);b.append(c,x);$('words').append(b);
+ paint(c,run(`cloth 21 21\nground ink\nmotif m\n  ${place?'diamond 1':shape||w}\n${place||'scatter m every 99 by 99'}`),10)});
+
+const ro=new ResizeObserver(()=>{if(R)show()});
+function boot(d){let s=d?.t?d:null;if(!s)try{s=JSON.parse(localStorage.getItem('jamdani'))}catch{}
+ const bare=t=>String(t).replace(/^ground .*$/m,'');if(s&&!s.v&&P[s.p]&&bare(s.t)===bare(P[s.p].t))s={t:P[s.p].t,p:s.p};
+ pname=s?.p??'Butidar';$('code').value=typeof s?.t==='string'&&s.t.trim()?s.t:P.Butidar.t;
+ try{R=run($('code').value)}catch{R=run(P.Butidar.t);dials();stats();skin();strips();show()}
+ push();build();ro.observe($('stage'))}
+boot();
+const ready=d=>{if(!d)return;DL=d;['sChart','sPrint','sPicks','sRules'].forEach(i=>$(i).hidden=false);$('cPicks').hidden=true};
+ready({save:async({filename,data})=>{const a=document.createElement('a'),u=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:'text/plain;charset=utf-8'}));a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),9e3)}});
+}
+</script>
+</body></html>
